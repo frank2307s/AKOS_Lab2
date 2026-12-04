@@ -1,16 +1,3 @@
-"""Канал обмена через ОДИН файл по файловому дескриптору (Linux и Windows).
-
-Формат содержимого файла (одна строка):
-    REQ  <seq> ping      - запрос клиента
-    RESP <seq> pong      - успешный ответ сервера
-    ERR  <seq> <reason>  - ответ сервера об ошибке
-    (пусто)              - канал свободен
-
-Безопасность доступа обеспечивается блокировкой файла:
-  * Linux:   fcntl.flock(LOCK_EX)
-  * Windows: msvcrt.locking по одному «служебному» байту далеко за концом данных
-Любое чтение/запись выполняется только под блокировкой.
-"""
 import os
 import sys
 import tempfile
@@ -22,7 +9,7 @@ DEFAULT_PATH = os.path.join(tempfile.gettempdir(), "pingpong.chan")
 
 if IS_WINDOWS:
     import msvcrt
-    _LOCK_OFFSET = 1 << 30          # служебный байт, данные его не затрагивают
+    _LOCK_OFFSET = 1 << 30
 else:
     import fcntl
 
@@ -31,14 +18,13 @@ class Channel:
     def __init__(self, path: str = DEFAULT_PATH):
         flags = os.O_RDWR | os.O_CREAT
         if IS_WINDOWS:
-            flags |= os.O_BINARY     # без преобразования \n -> \r\n
+            flags |= os.O_BINARY
         self.fd = os.open(path, flags, 0o666)
 
-    # ---------- блокировка ----------
     @contextmanager
     def locked(self):
         if IS_WINDOWS:
-            while True:              # LK_NBLCK не ждёт -> опрашиваем сами
+            while True:
                 try:
                     os.lseek(self.fd, _LOCK_OFFSET, os.SEEK_SET)
                     msvcrt.locking(self.fd, msvcrt.LK_NBLCK, 1)
@@ -57,7 +43,6 @@ class Channel:
             finally:
                 fcntl.flock(self.fd, fcntl.LOCK_UN)
 
-    # --- методы ниже вызывать ТОЛЬКО внутри `with ch.locked():` ---
     def _read(self) -> str:
         size = os.fstat(self.fd).st_size
         os.lseek(self.fd, 0, os.SEEK_SET)
@@ -69,7 +54,6 @@ class Channel:
         os.write(self.fd, text.encode())
         os.fsync(self.fd)
 
-    # --- атомарные операции ---
     def read(self) -> str:
         with self.locked():
             return self._read()
