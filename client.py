@@ -25,11 +25,13 @@ auto = args.auto > 0
 
 ch = Channel(args.file)
 ch.write("")
-state, seq, done, response, timed_out = S_CREATE, 1, 0, "", False
+state, seq, done, attempts, response, timed_out = S_CREATE, 1, 0, 0, "", False
+
 if not auto:
     print("Вводите ping (выход: exit).")
+
 try:
-    while not (auto and done >= args.auto):
+    while not (auto and attempts >= args.auto):
         if state == S_CREATE:
             if auto:
                 text = "pang" if random.random() < args.corrupt_rate else "ping"
@@ -65,6 +67,7 @@ try:
             if response == f"RESP {seq} pong":
                 print("Ответ сервера: pong")
                 done += 1
+                attempts += 1
                 seq += 1
                 ch.write("")
                 state = S_CREATE
@@ -75,13 +78,15 @@ try:
             log(state, f"ошибка: {response!r}")
             print(f"Ошибка: {response}")
             ch.write("")
+            attempts += 1
+            seq += 1
             if auto:
                 time.sleep(0.2)
-            else:
-                seq += 1
             state = S_CREATE
-    log(S_CREATE, f"завершено, успешных обменов: {done}")
+
+    log(S_CREATE, f"завершено, успешных обменов: {done} из {attempts}")
 except KeyboardInterrupt:
     pass
 finally:
     ch.close()
+
